@@ -389,14 +389,14 @@ const film = (() => {
   });
   // film time from scroll: the flight, spiral and rise to .93 take 558vh; the city dissolving into the grid (.93 to 1) gets 192vh
   const A = .744;
-  // Christmas (1655vh of scroll): slow at the three stations, brisk between them. Knots in vh of scroll -> film time:
+  // Christmas (1600vh of scroll): slow at the three stations, brisk between them. Knots in vh of scroll -> film time:
   // opening 0-40, Geneva to 230, lake and Alps to 335, down to Zürich 370, Zürich to 590, out to 625, climb, cruise and dive
-  // to 775, the dive to Bethlehem under the greeting to 960 and on down into Star Street to 1030, along the lit street to
-  // the square at 1210, the glide into Manger Square to 1245, closing in on the Nativity, at rest at 1315 (film V_END), then
-  // the hand-over to the page, given time to be followed: on the Nativity a moment to 1365, up the star's beam to 1440,
-  // the rise into its light to 1540, the light settling into the page to 1600, the hero landing to 1655;
+  // to 775, the dive to Bethlehem to 905 and on down into Star Street to 975, along the lit street to the square at 1155,
+  // the glide into Manger Square to 1190, closing in on the Nativity, at rest at 1260 (film V_END), then the hand-over to
+  // the page, given time to be followed (and the greeting with it): on the Nativity a moment to 1310, up the star's beam to
+  // 1385, the rise into its light to 1485, the light settling into the page to 1545, the hero landing to 1600;
   // a monotone cubic, so no speed jumps
-  const XS = mono([0, 40, 230, 335, 370, 590, 625, 775, 960, 1030, 1210, 1245, 1315, 1365, 1440, 1540, 1600, 1655].map(v => v / 1655),
+  const XS = mono([0, 40, 230, 335, 370, 590, 625, 775, 905, 975, 1155, 1190, 1260, 1310, 1385, 1485, 1545, 1600].map(v => v / 1600),
     [0, .012, .055, .245, .27, .336, .381, .70, .78, .80, .846, .853, V_END, U(.1), U(.27), U(.56), U(.8), 1]);
   const progress = () => { const s = clamp01((scrollTop() - top) / span); return xmas ? XS(s) : s < A ? s / A * .93 : .93 + (s - A) / (1 - A) * .07; };
   // the scene is drawn on the shared clock: every frame while the jet plays, otherwise only when the scroll moves
@@ -418,17 +418,18 @@ const film = (() => {
     hud.style.opacity = (sm(.06, .12, op) * (1 - (xmas ? sm(U(0), U(.1), p) : sm(.88, .93, p)))).toFixed(3);
     // the city darkens behind the slogan as it comes back (at Christmas the slogan lands on the clean page)
     const veil = xmas ? 0 : sm(.9, .95, p);
-    const wish = xmas ? sm(.69, .715, p) * (1 - sm(.79, .80, p)) : 0;   // the scene darkens a little under the greeting
-    scrim.style.opacity = (1 - sm(.05, .12, op) * .45 * (1 - veil) * (1 - .6 * wish)).toFixed(3);
-    // the greeting, a line at a time, as the camera comes down on Bethlehem; it stays through the dive and leaves as the
-    // camera drops into the street (.79-.799)
+    scrim.style.opacity = (1 - sm(.05, .12, op) * .45 * (1 - veil)).toFixed(3);
+    // the greeting closes the journey: a line at a time as the camera leaves the stable and tilts up the star's beam (u, the
+    // hand-over, .12-.29); it stays through the rise into the star's light, turning dark as the light fills the
+    // frame (--lit) so it still reads, and leaves as the light settles into the page, before the hero lands (.64-.72)
+    const u = xmas ? clamp01((p - V_END) / (1 - V_END)) : 0;
     greet.forEach((g, j) => {
-      const o = xmas ? sm(.70 + j * .012, .72 + j * .012, p) * (1 - sm(.79, .799, p)) : 0;
-      g.style.opacity = o.toFixed(3); g.style.transform = `translateY(${(24 * (1 - sm(.70 + j * .012, .724 + j * .012, p))).toFixed(1)}px)`;
+      const a = .12 + j * .05, o = xmas ? sm(a, a + .08, u) * (1 - sm(.64, .72, u)) : 0;
+      g.style.opacity = o.toFixed(3); g.style.transform = `translateY(${(24 * (1 - sm(a, a + .09, u))).toFixed(1)}px)`;
     });
+    if (xmas) gbox.style.setProperty('--lit', (u > 0 && u < 1 ? sm(.47, .56, u) * (1 - sm(.66, .78, u)) : 0).toFixed(3));
     scrim.style.setProperty('--veil', veil.toFixed(3));
     // eyebrow and slogan open the film and leave with the first metres; the whole hero lands on the grid at the end
-    const u = xmas ? clamp01((p - V_END) / (1 - V_END)) : 0;
     kids.forEach((k, j) => {
       let o, y;
       if (p < .5) { o = j < 2 ? 1 - sm(.02, .09, op) : 0; y = j < 2 ? dy - 60 * sm(0, .1, op) : 0; }

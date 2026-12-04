@@ -512,7 +512,7 @@ footer{padding-block:56px 72px;box-shadow:inset 0 1px var(--line)}
    main.js adds .film-live (motion allowed, no Save-Data); without it this is the plain hero. */
 .hf-media{display:none}
 .film-live .hero-film{height:850vh}   /* the flight, the spiral to the HQ and the rise (558vh), then the city dissolving into the grid (192vh) */
-.xmas.film-live .hero-film{height:1755vh}   /* Christmas: Geneva, Zürich and Bethlehem as stations (main.js maps the scroll) */
+.xmas.film-live .hero-film{height:1700vh}   /* Christmas: Geneva, Zürich and Bethlehem as stations (main.js maps the scroll) */
 .film-live .hf-stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
 .film-live .hf-media{display:block;position:absolute;inset:0;pointer-events:none}
 .film-live .hero{position:relative;z-index:1}
@@ -563,6 +563,9 @@ footer{padding-block:56px 72px;box-shadow:inset 0 1px var(--line)}
 .xmas .hf-greet{display:block;padding-bottom:clamp(56px,8vw,112px)}
 .hf-greet .lede{font-size:clamp(17px,1.4vw,21px);margin-bottom:14px}
 .hf-wish{font-size:clamp(2.25rem,5.4vw,5.5rem);font-weight:600;letter-spacing:-.04em;line-height:.98;max-width:13em;color:var(--text)}
+/* over the star's light (--lit, main.js) the greeting turns to ink, so it reads on the warm white */
+.xmas .hf-greet .lede{color:color-mix(in oklab,var(--text-2),#3B3328 calc(var(--lit,0) * 100%))}
+.xmas .hf-wish{color:color-mix(in oklab,var(--text),#15110C calc(var(--lit,0) * 100%))}
 .film-live .hf-greet{position:absolute;left:0;right:0;bottom:clamp(64px,13vh,140px);padding-block:0;z-index:1;pointer-events:none}
 .film-live .hf-greet>*{opacity:0}
 .xmas.film-live .hf-star{display:block;position:absolute;left:0;top:0;width:200px;height:260px;margin:-110px 0 0 -100px;opacity:0;overflow:visible;transform-origin:100px 110px}
