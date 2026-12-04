@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- The opening frame of the live film, for the poster the page shows while the 3D data loads.
+     Serve the site's root, open tools/hero-film/poster.html?film=xmas at the poster's size and screenshot it, e.g.
+     "Google Chrome" --headless=new --window-size=1920,1200 --virtual-time-budget=15000 --screenshot=poster.png URL -->
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#050607;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { createFilm } from '../../film3d.js';
+const c = document.getElementById('c'), xmas = new URLSearchParams(location.search).get('film') === 'xmas';
+const f = await createFilm(c, new URL('../../assets/hero3d/', location.href).href, innerWidth <= innerHeight, '', xmas);
+f.resize(innerWidth, innerHeight, []);
+f.draw(0, 0);
+</script>

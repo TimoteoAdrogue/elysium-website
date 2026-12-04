@@ -91,17 +91,39 @@
   <div class="hf-media" aria-hidden="true">
     <div class="hf-scrim"></div>
     <div class="hf-pins">
-      <p class="hf-pin hf-pin-ely label" data-pin="zurich" data-win="0,.065"><span><b>Zurich</b>Elysium Labs</span></p>
-      <p class="hf-pin label" data-pin="pilatus" data-win=".1,.15"><span><b>Pilatus</b>2128 m</span></p>
-      <p class="hf-pin label" data-pin="lake" data-win=".26,.3"><span><b>Lac Léman</b>372 m</span></p>
-      <p class="hf-pin label" data-pin="jet" data-win=".37,.72"><span><b>Jet d’eau</b>140 m</span></p>
+      <p class="hf-pin hf-pin-ely label" data-pin="zurich" data-win="0,.065" data-xwin=".248,.288"><span><b>Zurich</b>Elysium Labs</span></p>
+      <p class="hf-pin label" data-pin="pilatus" data-win=".1,.15" data-xwin=".17,.23"><span><b>Pilatus</b>2128 m</span></p>
+      <p class="hf-pin label" data-pin="lake" data-win=".26,.3" data-xwin=".11,.17"><span><b>Lac Léman</b>372 m</span></p>
+      <p class="hf-pin label" data-pin="jet" data-win=".37,.72" data-xwin=".033,.07"><span><b>Jet d’eau</b>140 m</span></p>
       <p class="hf-pin label" data-pin="nations" data-win=".4,.6"><span><b>Palais des Nations</b>Nations unies</span></p>
-      <p class="hf-pin hf-pin-ely label" data-pin="hq" data-win=".55,.95"><span><b>Genève</b>Siège</span></p>
+      <p class="hf-pin hf-pin-ely label" data-pin="hq" data-win=".55,.95" data-xwin=".002,.024"><span><b>Genève</b>Siège</span></p>
+      <p class="hf-pin label" data-pin="eth" data-xwin=".27,.296"><span><b>ETH Zurich</b>Bâtiment principal</span></p>
+      <p class="hf-pin label" data-pin="grossmuenster" data-xwin=".296,.333"><span><b>Grossmünster</b>Vieille ville</span></p>
+      <p class="hf-pin label" data-pin="med" data-xwin=".46,.608"><span><b>Mer Méditerranée</b></span></p>
+      <p class="hf-pin label" data-pin="bethlehem" data-xwin=".644,.80"><span><b>Bethléem</b>Basilique de la Nativité</span></p>
     </div>
+    <svg class="hf-star" viewBox="-100 -110 200 260" aria-hidden="true">
+      <defs>
+        <radialGradient id="star-glow"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset=".12" stop-color="#FFFFFF" stop-opacity=".45"/><stop offset=".45" stop-color="#FFFFFF" stop-opacity=".1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+        <linearGradient id="star-up" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+        <linearGradient id="star-down" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+        <linearGradient id="star-side" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset=".5" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+      </defs>
+      <circle r="40" fill="url(#star-glow)"/>
+      <g class="rays"><rect x="-.6" y="-110" width="1.2" height="110" fill="url(#star-up)"/><rect class="down" x="-.6" y="0" width="1.2" height="150" fill="url(#star-down)"/><rect x="-70" y="-.6" width="140" height="1.2" fill="url(#star-side)"/>
+        <rect x="-22" y="-.4" width="44" height=".8" fill="url(#star-side)" transform="rotate(45)"/><rect x="-22" y="-.4" width="44" height=".8" fill="url(#star-side)" transform="rotate(-45)"/></g>
+      <circle r="2.6" fill="#FFFFFF"/>
+    </svg>
     <div class="hf-hud"><div class="wrap">
-      <div class="hf-row"><p class="label">Scan 3D · Suisse<br>Données d’altitude ouvertes · maille de 100 m</p><p class="label hf-frame">Image <b>001</b> / 300</p></div>
-      <div class="hf-row"><p class="label hf-read"><span>LAT <b></b></span><span>LON <b></b></span><span class="hf-x">ALT <b></b></span><span class="hf-x">HDG <b></b></span></p><p class="label hf-route">Zurich <i><em></em></i> Genève</p></div>
+      <div class="hf-row"><p class="label"><span class="nx">Scan 3D · Suisse<br>Données d’altitude ouvertes · maille de 100 m</span><span class="xm">Scan 3D · De Genève à Bethléem<br>Données d’altitude ouvertes</span></p><p class="label hf-frame">Image <b>001</b> / 300</p></div>
+      <div class="hf-row"><p class="label hf-read"><span>LAT <b></b></span><span>LON <b></b></span><span class="hf-x">ALT <b></b></span><span class="hf-x">HDG <b></b></span></p><p class="label hf-route"><span class="nx">Zurich</span><span class="xm">Genève</span> <i><em></em></i> <span class="nx">Genève</span><span class="xm">Zurich</span> <i class="xm"><em></em></i> <span class="xm">Bethléem</span></p></div>
     </div></div>
+    <!-- Christmas: the station board, each station's name as the film reaches it (main.js plays it on the clock) -->
+    <div class="hf-st wrap">
+      <p><span class="label"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" fill="#DA291C"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#FFFFFF"/></svg>Étape <b>01</b> / 03<i>Siège</i></span><b>Genève</b></p>
+      <p><span class="label"><svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" fill="#DA291C"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#FFFFFF"/></svg>Étape <b>02</b> / 03<i>Elysium Labs</i></span><b>Zurich</b></p>
+      <p><span class="label"><em></em>Étape <b>03</b> / 03<i>Basilique de la Nativité</i></span><b>Bethléem</b></p>
+    </div>
     <p class="hf-cue label"><i></i>Défiler</p>
   </div>
   <div class="hero wrap cols">
@@ -119,6 +141,10 @@
       <g class="solid"><rect width="32" height="32" fill="#DA291C"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#FFFFFF"/></g>
     </svg>
   </figure>
+  </div>
+  <div class="hf-greet wrap">
+    <p class="lede">De Genève à Zurich, jusqu’à Bethléem.</p>
+    <p class="hf-wish">Joyeux Noël à tous, partout dans le monde.</p>
   </div>
  </div>
 </section>

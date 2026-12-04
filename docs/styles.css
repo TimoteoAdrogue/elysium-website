@@ -119,7 +119,7 @@ main,footer{position:relative}
 /* glass: the film and the page stay visible through the bar, blurred; no hard border, only a light catching its top edge */
 .nav-in{height:100%;display:flex;align-items:center;gap:clamp(10px,2vw,28px);pointer-events:auto;
   width:calc(100% - 2 * var(--gut));max-width:calc(var(--maxw) - 2 * var(--gut));padding-inline:6px 18px;border-radius:999px;
-  background:rgba(14,16,20,.46);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  background:rgba(14,16,20,calc(.46 + .4 * var(--lit,0)));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 0 0 1px rgba(255,255,255,.035),0 14px 34px -14px rgba(0,0,0,.7)}
 @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.nav-in{background:rgba(11,13,16,.94)}}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex:none;border-radius:999px}
@@ -512,6 +512,7 @@ footer{padding-block:56px 72px;box-shadow:inset 0 1px var(--line)}
    main.js adds .film-live (motion allowed, no Save-Data); without it this is the plain hero. */
 .hf-media{display:none}
 .film-live .hero-film{height:850vh}   /* the flight, the spiral to the HQ and the rise (558vh), then the city dissolving into the grid (192vh) */
+.xmas.film-live .hero-film{height:1755vh}   /* Christmas: Geneva, Zürich and Bethlehem as stations (main.js maps the scroll) */
 .film-live .hf-stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
 .film-live .hf-media{display:block;position:absolute;inset:0;pointer-events:none}
 .film-live .hero{position:relative;z-index:1}
@@ -550,8 +551,76 @@ footer{padding-block:56px 72px;box-shadow:inset 0 1px var(--line)}
 .hf-cue{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px}
 .hf-cue i{display:block;width:1px;height:36px;background:linear-gradient(#FFFFFF,rgba(255,255,255,0))}
 .credit{padding-top:20px;font-size:12px;line-height:1.5;color:var(--text-3)}
-@media (max-width:767px){.hf-frame,.hf-route,.hf-x{display:none}}
+@media (max-width:767px){.hf-frame,.hf-route,.hf-x{display:none}
+  .hf-pin span{white-space:normal;width:max-content;max-width:calc(50vw - 28px);height:auto;min-height:56px}}   /* a long label wraps instead of leaving the screen */
 @media (max-width:899px){.film-live .flag{display:none}}   /* below 900 the flag sits under the text; the stage has no room for it */
+
+/* ---- Christmas (main.js sets .xmas from 1 December to 6 January): the film flies on to Bethlehem, where a star stands over
+   the town and the greeting reads before the page grid. Without the film the greeting sits under the hero. ---- */
+.xm,.hf-greet,.hf-star{display:none}
+.xmas .xm{display:inline}
+.xmas .nx{display:none}
+.xmas .hf-greet{display:block;padding-bottom:clamp(56px,8vw,112px)}
+.hf-greet .lede{font-size:clamp(17px,1.4vw,21px);margin-bottom:14px}
+.hf-wish{font-size:clamp(2.25rem,5.4vw,5.5rem);font-weight:600;letter-spacing:-.04em;line-height:.98;max-width:13em;color:var(--text)}
+.film-live .hf-greet{position:absolute;left:0;right:0;bottom:clamp(64px,13vh,140px);padding-block:0;z-index:1;pointer-events:none}
+.film-live .hf-greet>*{opacity:0}
+.xmas.film-live .hf-star{display:block;position:absolute;left:0;top:0;width:200px;height:260px;margin:-110px 0 0 -100px;opacity:0;overflow:visible;transform-origin:100px 110px}
+.hf-star .rays{transform-origin:0 0;animation:star-tw 3.2s ease-in-out infinite}
+@keyframes star-tw{50%{opacity:.72;transform:scale(.9)}}
+/* the star's light (main.js): as the camera rises into the star, its halo, core and rays grow and a warm white spreads from
+   it till it fills the frame (added to the scene, never pasted over it); then it draws back into the page grid's lines and
+   the guiding star */
+.hf-bloom{display:none}
+.xmas.film-live .hf-bloom{display:block;position:absolute;inset:0;pointer-events:none;overflow:hidden;visibility:hidden}
+.hf-bloom i{position:absolute;left:0;top:0;opacity:0;mix-blend-mode:screen}
+/* the sky lit by the star: warm white at the star, golden further out, never a white sheet over the page */
+.hf-bloom .wash{width:100%;height:100%;background:radial-gradient(circle at var(--x) var(--y),rgba(255,248,236,1),rgba(255,242,224,.88) calc(var(--wr) * .1),rgba(253,234,208,.66) calc(var(--wr) * .25),rgba(248,224,192,.44) calc(var(--wr) * .45),rgba(242,214,178,.26) calc(var(--wr) * .7),rgba(236,206,166,.13) calc(var(--wr) * 1),rgba(230,198,156,.04) calc(var(--wr) * 1.5),rgba(230,198,156,0) calc(var(--wr) * 2.2))}
+.hf-bloom .halo{width:31vmax;height:31vmax;margin:-15.5vmax 0 0 -15.5vmax;border-radius:50%;   /* sized to the screen, so a phone sees the same light */
+  background:radial-gradient(closest-side,#FFFFFF,rgba(255,250,240,.95) 4%,rgba(255,242,224,.7) 10%,rgba(255,236,212,.45) 18%,rgba(255,232,204,.26) 28%,rgba(255,228,198,.13) 40%,rgba(255,226,194,.055) 55%,rgba(255,224,190,.018) 72%,rgba(255,224,190,0))}
+.hf-bloom .core{width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:radial-gradient(closest-side,#FFFFFF 18%,rgba(255,250,240,.6) 40%,rgba(255,240,220,0))}
+.hf-bloom .ray{width:78vmax;height:8px;margin:-4px 0 0 -39vmax}
+.hf-bloom .ray::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,#FFFFFF,rgba(255,244,226,.5) 30%,rgba(255,236,210,0));
+  animation:ray-tw 2.8s ease-in-out infinite}   /* the rays shimmer, each on its own beat */
+.hf-bloom .ray:nth-of-type(5)::before{animation-duration:3.4s;animation-delay:-1.2s}
+.hf-bloom .ray:nth-of-type(6)::before{animation-duration:2.2s;animation-delay:-.6s}
+.hf-bloom .ray:nth-of-type(7)::before{animation-duration:2.5s;animation-delay:-1.9s}
+@keyframes ray-tw{50%{opacity:.55}}
+.hf-bloom .lines{left:var(--gl);width:var(--gw);height:100%;box-shadow:inset -1px 0 rgba(255,240,220,.7);
+  background:repeating-linear-gradient(to right,rgba(255,240,220,.7) 0 1px,transparent 1px calc(100% / 12));
+  -webkit-mask-image:radial-gradient(circle at calc(var(--x) - var(--gl)) var(--y),#000,rgba(0,0,0,.3) 24vmax,transparent 55vmax);
+          mask-image:radial-gradient(circle at calc(var(--x) - var(--gl)) var(--y),#000,rgba(0,0,0,.3) 24vmax,transparent 55vmax)}
+@media (max-width:767px){.hf-bloom .lines{background:repeating-linear-gradient(to right,rgba(255,240,220,.7) 0 1px,transparent 1px calc(100% / 4))}}
+/* the station board (main.js plays it on the clock): a station's count and name rise in bottom left, where the greeting
+   will stand, and hold long enough to read even in a fast scroll; the greeting waits for it (.wait) */
+.hf-st{display:none}
+.xmas.film-live .hf-st{display:grid;position:absolute;left:0;right:0;bottom:clamp(64px,13vh,140px)}
+.hf-st>p{grid-area:1/1;align-self:end}
+.hf-st .label{display:block;margin-bottom:12px;color:var(--text-2);opacity:0;text-shadow:0 0 12px var(--void),0 0 3px var(--void)}
+.hf-st .label b{font-weight:400;color:var(--text)}
+.hf-st .label i{font-style:normal;color:var(--text-3)}
+.hf-st .label i::before{content:"·";margin-inline:.8em}
+.hf-st .mark{display:inline-block;width:12px;height:12px;margin-right:12px;vertical-align:-1px}
+.hf-st em{display:inline-block;width:7px;height:7px;margin:0 14px 0 2px;border-radius:50%;background:#FFFFFF;vertical-align:1px;
+  box-shadow:0 0 0 3px rgba(255,255,255,.18),0 0 14px 3px rgba(255,255,255,.35)}
+.hf-st>p>b{display:block;font-size:var(--fs-display);font-weight:600;letter-spacing:-.045em;line-height:.95;color:var(--text)}
+.hf-st>p>b span[style*=overflow]{display:inline-block;padding-block:.14em .16em;margin-block:-.14em -.16em}
+.xmas.film-live .hf-greet{transition:opacity .6s var(--ease-enter) .3s}
+.xmas.film-live .hf-greet.wait{opacity:0;transition:opacity .2s}
+/* the route as a journey: Geneva, Zürich, Bethlehem; a stop lights as the film reaches it, a leg fills as it is flown, its
+   dot riding the front (main.js: .on, --k, .go). On phones it is the third line of the scan's caption, top left */
+.hf-route i.xm{display:none}
+.xmas .hf-route i{display:block;width:clamp(56px,7vw,120px)}
+.xmas .hf-route i::before{content:"";position:absolute;inset:0;background:rgba(255,255,255,.75);transform:scaleX(var(--k,0));transform-origin:0 50%}
+.xmas .hf-route em{left:calc(var(--k,0) * 100%);opacity:0;transition:opacity .3s}
+.xmas .hf-route .go em{opacity:1}
+.xmas .hf-route span{transition:color .5s}
+.xmas .hf-route .on{color:var(--text)}
+@media (max-width:767px){
+  .hf-st .label i{display:none}   /* phones: the count alone; the pins give the role */
+  .xmas .hf-route{display:flex;position:absolute;top:48px;left:var(--gut);right:var(--gut);gap:10px}
+  .xmas .hf-route i{flex:1}
+}
 
 /* ---- Ask Elysium: Vapi's chat window, restyled from outside after the iPhone's Dynamic Island: a black pill at the foot of
    the screen that springs open into the conversation and springs back. The widget sets inline styles, so these overrides

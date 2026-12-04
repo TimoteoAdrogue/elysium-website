@@ -188,6 +188,8 @@ if (!reduce) {
 
 /* ---- guiding star: a point of light on the first grid line (the last one on phones). Its height is how far below the
    hero the reader is; the tail stretches with scroll speed. One node per section on the same line is a second nav ---- */
+// where it rests at the top of its line, and (Christmas) how far it has been born from the star over Bethlehem, set by the film
+const guide = { x: 0, y: 0, born: 0 };
 {
   const host = $('.sky-nav'), secs = $$('main > section[id]').filter(s => $('.idx', s));
   if (host && secs.length > 1) {
@@ -203,7 +205,7 @@ if (!reduce) {
     star.className = reduce ? 'star rm' : 'star'; star.setAttribute('aria-hidden', 'true'); star.append(lab);
     document.body.append(star);
     const phone = matchMedia('(max-width:767px)');
-    let x = 0, t0 = 0, t1 = 1, a = 0, b = 1, vh = 1, ps = [], cur = -2, k = 0, still = 0, lastKey = '', vis = -1, sayT = 0, py = NaN;
+    let x = 0, t0 = 0, t1 = 1, a = 0, b = 1, vh = 1, ps = [], cur = -2, k = 0, still = 0, lastKey = '', vis = -1, svis = -1, sayT = 0, py = NaN;
     const say = () => {
       lab.textContent = nodes[Math.max(0, cur)].dataset.l;
       star.classList.add('say'); clearTimeout(sayT);
@@ -212,7 +214,7 @@ if (!reduce) {
     measures.add(() => {
       const g = $('.grid-bg>div>div').getBoundingClientRect();
       vh = innerHeight; x = phone.matches ? g.right - .5 : g.left + .5;
-      t0 = nav.offsetTop + nav.offsetHeight + 24; t1 = vh - 28;
+      t0 = nav.offsetTop + nav.offsetHeight + 24; t1 = vh - 28; guide.x = x; guide.y = t0;
       const tops = secs.map(docTop);
       // the track runs from the first section at the reading line to the last one there (or the foot of the page)
       a = tops[0] - vh * .4; b = Math.max(a + 1, Math.min(root.scrollHeight - vh, tops.at(-1) - vh * .4));
@@ -224,7 +226,9 @@ if (!reduce) {
     tickers.add(dt => {
       const y = scrollTop(), p = clamp01((y - a) / (b - a));
       const o = clamp01((y - a + vh * .3) / (vh * .3));               // appears as the hero goes behind the reader
-      if (o !== vis) { vis = o; star.style.opacity = host.style.opacity = o.toFixed(3); host.classList.toggle('off', !o); }
+      const so = Math.max(o, guide.born);                              // (at Christmas the star is there before its nodes)
+      if (o !== vis) { vis = o; host.style.opacity = o.toFixed(3); host.classList.toggle('off', !o); }
+      if (so !== svis) { svis = so; star.style.opacity = so.toFixed(3); }
       let i = -1; while (i < ps.length - 1 && p + 1e-4 >= ps[i + 1]) i++;
       if (i !== cur) {
         const was = cur; cur = i;
@@ -238,7 +242,8 @@ if (!reduce) {
       if (!reduce) k += (Math.max(-1.4, Math.min(1.4, v * .045)) - k) * (1 - Math.exp(-dt / 80));
       const moving = Math.abs(k) > .03 || Math.abs(v) > .3;
       still = moving ? 0 : still + dt;
-      const kv = reduce ? p : Math.abs(k) < .005 ? 0 : k;
+      // no tail while it waits over the hero (Christmas), where it does not move
+      const kv = reduce ? p : Math.abs(k) < .005 ? 0 : guide.born ? k * o : k;
       const key = `${(t0 + p * (t1 - t0)).toFixed(1)}|${kv.toFixed(3)}|${still > 240}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -253,6 +258,14 @@ if (!reduce) {
   }
 }
 
+/* ---- Christmas: from 1 December to 6 January the film flies Geneva → Zürich → Bethlehem and ends on a greeting.
+   ?film=xmas or ?film=swiss in the address shows either film in any season. ---- */
+const xmas = (() => {
+  const q = new URLSearchParams(location.search).get('film'), d = new Date();
+  return q ? q === 'xmas' : d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+})();
+root.classList.toggle('xmas', xmas);
+
 /* ---- hero film: Switzerland as a 3D scan of real elevation data, flown Zürich → Geneva by scroll, drawn live by
    film3d.js. Its last frame is the page grid, so the film hands over to the template without a cut.
    Self-contained: remove this block, film3d.js, the .hf-* markup and the .hf-* styles to drop it. ---- */
@@ -265,15 +278,91 @@ const film = (() => {
   const stage = $('.hf-stage', sec), media = $('.hf-media', sec), kids = [...$('.hero', sec).children];
   const pins = $$('.hf-pin', sec), hud = $('.hf-hud', sec), cue = $('.hf-cue', sec), scrim = $('.hf-scrim', sec);
   const rd = $$('.hf-read b', sec), fr = $('.hf-frame b', sec), dot = $('.hf-route em', sec);
+  const greet = $$('.hf-greet > *', sec), star = $('.hf-star', sec);
   const nf = new Intl.NumberFormat(root.lang), df = new Intl.NumberFormat(root.lang, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
   const sm = (a, b, v) => { v = clamp01((v - a) / (b - a)); return v * v * (3 - 2 * v); };   // film times: flight to .66, spiral to the HQ to .84, rise to .93, grid by .99
-  const WIN = pins.map(p => (p.dataset.win || '0,1').split(',').map(Number));   // when each pin may show, from its data-win
+  // a monotone cubic through the knots (flat at a peak, so nothing overshoots)
+  const mono = (S, T) => {
+    const m = S.slice(1).map((s, i) => (T[i + 1] - T[i]) / (s - S[i]));
+    const d = S.map((_, i) => i === 0 ? m[0] : i === S.length - 1 ? m[i - 1] : m[i - 1] * m[i] <= 0 ? 0 : 2 * m[i - 1] * m[i] / (m[i - 1] + m[i]));
+    return s => {
+      let i = 0; while (i < S.length - 2 && s > S[i + 1]) i++;
+      const h = S[i + 1] - S[i], u = (s - S[i]) / h;
+      return T[i] + h * ((u - 2 * u * u + u ** 3) * d[i] + (u ** 3 - u * u) * d[i + 1]) + (3 * u * u - 2 * u ** 3) * (T[i + 1] - T[i]);
+    };
+  };
+  // Christmas, the hand-over: from the rest on the Nativity (film3d's V_END) the camera tilts up to the star and rises into
+  // it, its light fills the frame, then draws back into the page grid's lines and the guiding star, and the hero lands. U
+  // maps the hand-over's own time (0 to 1) to film time; kf is a keyframe track on it (log: eased in its logarithm, for sizes)
+  const V_END = .86, U = x => V_END + x * (1 - V_END);
+  const kf = (X, Y, log) => { const f = mono(X, log ? Y.map(Math.log) : Y); return u => { const v = f(Math.min(Math.max(u, X[0]), X.at(-1))); return log ? Math.exp(v) : v; }; };
+  // when each pin may show, from its data-win (data-xwin on the Christmas flight); a pin without one stays hidden
+  const WIN = pins.map(p => ((xmas ? p.dataset.xwin : p.dataset.win) || '0,0').split(',').map(Number));
   const ORDER = pins.map((p, k) => k).sort((a, b) => pins[b].classList.contains('hf-pin-ely') - pins[a].classList.contains('hf-pin-ely') || a - b);
   const api = { mark: 1, onEnd: null };
-  let scene = null, top = 0, span = 1, dy = 0, vw = 1, vh = 1, ended = false, lastT = -1, onScreen = true;
+  // Christmas stations, [film time from, to]: the board shows a station's name in that window and the route lights its stop
+  // from its start; the route's legs are flown from one station's end to the next one's start
+  const ST = [[.014, .055], [.248, .336], [.645, .70]], HOLD = 1400;
+  const stops = $$('.hf-route span.xm', sec), legs = $$('.hf-route i', sec), gbox = $('.hf-greet', sec);
+  // the station board plays on the clock, not the scroll: each name rises in and holds at least HOLD ms. Geneva and Zürich,
+  // passed in a flick, still get their turn, in order, and the greeting waits for them; Bethlehem (the greeting names it)
+  // and any station met scrolling back show once the scroll rests in their window. Phones split by word, as the slogan does
+  const wide = innerWidth >= 768;
+  const board = xmas ? $$('.hf-st > p', sec).map(el => [$('.label', el), splitText(el.lastElementChild, wide ? { chars: { wrap: 'clip' } } : { words: { wrap: 'clip' } })[wide ? 'chars' : 'words']]) : [];
+  board.forEach(([, c]) => utils.set(c, { y: '130%' }));   // parked past the clip's padding, so no accent (è, é, ü) peeks out
+  const say = (i, on) => {
+    const [l, c] = board[i];
+    animate(l, on ? { opacity: [0, 1], y: [10, 0], duration: T.t.move, ease: T.ease.enter } : { opacity: 0, duration: T.t.move, ease: T.ease.scrub });
+    animate(c, on ? { y: ['130%', '0%'], duration: 700, ease: T.ease.enter, delay: stagger(16) } : { y: '-130%', duration: T.t.move, ease: T.ease.scrub, delay: stagger(10) });
+  };
+  let cur = -1, done = -1, since = 0, ins = -1, insT = 0, lastP = 0;
+  const station = p => {
+    // the corner belongs to the slogan before Geneva and is left to Bethlehem's tour from .797: there the board clears at once
+    const live = p >= ST[0][0] && p < .797, now = performance.now();
+    let reached = -1, inside = -1;
+    ST.forEach(([a, b], i) => { if (p >= a && i < ST.length - 1) reached = i; if (p >= a && p < b) inside = i; });
+    if (inside !== ins) { ins = inside; insT = now; }
+    done = live ? Math.min(done, reached) : reached;               // scrolling back forgets the stations ahead
+    if (Math.abs(p - lastP) > .06) done = reached;                 // a leap (a reload, a link) does not replay what it skipped
+    lastP = p;
+    const want = !live ? -1 : done < reached ? done + 1 : now - insT > 200 ? inside : cur;
+    if (want !== cur && (cur < 0 || !live || now - since > HOLD)) {
+      if (cur >= 0) say(cur, 0);
+      if (want >= 0) { say(want, 1); since = now; done = Math.max(done, want); }
+      cur = want;
+    }
+    gbox.classList.toggle('wait', cur >= 0 || done < reached);
+  };
+  let scene = null, top = 0, span = 1, dy = 0, vw = 1, vh = 1, ended = false, lastT = -1, onScreen = true, sx = 0, sy = 0;
+  // the star's light: a wash over the frame, the page grid's lines lit by it, a halo, four rays and a white core
+  const bloom = xmas && document.createElement('div');
+  if (bloom) {
+    bloom.className = 'hf-bloom'; bloom.setAttribute('aria-hidden', 'true');
+    bloom.innerHTML = '<i class="wash"></i><i class="lines"></i><i class="halo"></i><i class="ray"></i><i class="ray"></i><i class="ray"></i><i class="ray"></i><i class="core"></i>';
+    media.after(bloom);
+  }
+  const [bWash, bLines, bHalo, ...bRays] = bloom ? [...bloom.children] : [], bCore = bRays.pop();
+  // its tracks over the hand-over (u): the star's light glows down over the frame's top edge before the star comes in
+  // (.1-.22) and gathers into it; as the camera rises into the star (.25-.56) it swells, the rays reach out and the sky warms
+  // from it, spreading till its light fills the frame, warm white at the star and golden at the edges (.55-.62, held); then
+  // it all draws in, the grid's lines catch the light, and the last of it glides to the guiding star's place (.62-.8)
+  const HS = kf([.1, .2, .27, .35, .45, .5, .55, .62, .7, .78, .84, .9], [3, 2, .8, 1, 1.6, 3, 6, 6.6, 3, .5, .12, .08], 1), HO = kf([.08, .16, .27, .45, .66, .82, .9], [0, .5, .85, 1, 1, .8, 0]);
+  const WO = kf([.27, .34, .42, .66, .78, .84], [0, .7, 1, 1, .6, 0]), WR = kf([.27, .38, .45, .5, .55, .62, .68, .74, .8], [.05, .14, .3, .65, .9, 1, .6, .24, .06], 1);
+  const GO = kf([.58, .64, .78, .9], [0, 1, .6, 0]), RO = kf([.18, .27, .55, .7, .86], [0, .8, 1, .8, 0]);
+  const RL = kf([.22, .27, .45, .5, .55, .62, .7, .78, .88], [.2, .3, .6, 1.2, 2.4, 2.6, 1.4, .6, .4], 1), RW = kf([.27, .45, .55, .62, .8], [1, 1.4, 2.2, 2.2, .6]);
+  const CS = kf([.22, .27, .45, .5, .55, .62, .7, .78, .84, .9], [.6, .8, 1.2, 2, 3.5, 3.5, 1.5, .6, .3, .25], 1), CO = kf([.22, .27, .45, .82, .9], [0, .5, 1, 1, 0]);
+  // the hero lands as the light draws back, one item after another (u); the slogan rises letter by letter (words on phones),
+  // as it opened: its pieces come from the hero's opening (api.rise), scrubbed here, and are left as the opening left them
+  // anywhere else in the film
+  const LAND = [.74, .76, .84, .87, .9, .82], ry = [];
+  const riseTo = v => api.rise?.forEach((c, i, A) => {
+    const y = v == null ? '0' : (105 * (1 - T.ease.enter(clamp01((v - LAND[1] - .08 * i / Math.max(A.length - 1, 1)) / .06)))).toFixed(1);
+    if (ry[i] !== y) { ry[i] = y; c.style.transform = `translateY(${y}%)`; }
+  });
+  let navLit = '';
   root.classList.add('film-live');
   // the opening frame shows at once; the live scene (about 3.4 MB of terrain and buildings) takes over when it is ready
-  media.style.backgroundImage = `url(${new URL(`./assets/hero/poster-${portrait ? 'portrait' : 'landscape'}.webp`, import.meta.url).href})`;
+  media.style.backgroundImage = `url(${new URL(`./assets/hero/poster-${xmas ? 'xmas-' : ''}${portrait ? 'portrait' : 'landscape'}.webp`, import.meta.url).href})`;
   const canvas = document.createElement('canvas');
   canvas.className = 'hf-canvas';
   media.prepend(canvas);
@@ -283,8 +372,9 @@ const film = (() => {
   };
   // the page's version stamp (?v=, added at publish) rides along, so the scene never mixes files from two publishes
   const V = new URL(import.meta.url).search;
-  import('./film3d.js' + V).then(m => m.createFilm(canvas, new URL('./assets/hero3d/', import.meta.url).href, portrait, V)).then(s => {
+  import('./film3d.js' + V).then(m => m.createFilm(canvas, new URL('./assets/hero3d/', import.meta.url).href, portrait, V, xmas)).then(s => {
     scene = s; scene.resize(vw, vh, grid()); lastT = -1; root.classList.add('film-ready'); run();
+    scene.xl.onload = () => { lastT = -1; run(); };                // the Christmas maps arrive after Geneva's
   }).catch(() => {});                                              // no WebGL2 or no data: the opening frame stays, the page works as before
   new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; }).observe(stage);
 
@@ -295,51 +385,113 @@ const film = (() => {
     dy = vh * .86 - (h1.getBoundingClientRect().bottom - stage.getBoundingClientRect().top);   // the slogan opens low over the film
     h1.style.transform = saved;
     if (scene) { scene.resize(vw, vh, grid()); lastT = -1; }
+    if (bloom) { const g = $('.grid-bg>div>div').getBoundingClientRect(); bloom.style.setProperty('--gl', `${g.left}px`); bloom.style.setProperty('--gw', `${g.width}px`); }
   });
   // film time from scroll: the flight, spiral and rise to .93 take 558vh; the city dissolving into the grid (.93 to 1) gets 192vh
   const A = .744;
-  const progress = () => { const s = clamp01((scrollTop() - top) / span); return s < A ? s / A * .93 : .93 + (s - A) / (1 - A) * .07; };
+  // Christmas (1655vh of scroll): slow at the three stations, brisk between them. Knots in vh of scroll -> film time:
+  // opening 0-40, Geneva to 230, lake and Alps to 335, down to Zürich 370, Zürich to 590, out to 625, climb, cruise and dive
+  // to 775, the dive to Bethlehem under the greeting to 960 and on down into Star Street to 1030, along the lit street to
+  // the square at 1210, the glide into Manger Square to 1245, closing in on the Nativity, at rest at 1315 (film V_END), then
+  // the hand-over to the page, given time to be followed: on the Nativity a moment to 1365, up the star's beam to 1440,
+  // the rise into its light to 1540, the light settling into the page to 1600, the hero landing to 1655;
+  // a monotone cubic, so no speed jumps
+  const XS = mono([0, 40, 230, 335, 370, 590, 625, 775, 960, 1030, 1210, 1245, 1315, 1365, 1440, 1540, 1600, 1655].map(v => v / 1655),
+    [0, .012, .055, .245, .27, .336, .381, .70, .78, .80, .846, .853, V_END, U(.1), U(.27), U(.56), U(.8), 1]);
+  const progress = () => { const s = clamp01((scrollTop() - top) / span); return xmas ? XS(s) : s < A ? s / A * .93 : .93 + (s - A) / (1 - A) * .07; };
   // the scene is drawn on the shared clock: every frame while the jet plays, otherwise only when the scroll moves
   tickers.add(() => {
     if (!scene || !onScreen || document.hidden) return;
     const t = progress();
-    if (t === lastT && !(t > .34 && t < .8)) return;
+    if (xmas) station(t);
+    if (t === lastT && !(xmas ? t < .16 : t > .34 && t < .8)) return;
     lastT = t;
     scene.draw(t, performance.now());
   });
   function run() {
     const p = progress();
-    media.style.opacity = (1 - sm(.97, 1, p)).toFixed(3);            // faded as one layer, so the poster under the canvas never shows
-    cue.style.opacity = (1 - sm(0, .03, p)).toFixed(3);
-    hud.style.opacity = (sm(.06, .12, p) * (1 - sm(.88, .93, p))).toFixed(3);
-    const veil = sm(.9, .95, p);                                       // the city darkens behind the slogan as it comes back
-    scrim.style.opacity = (1 - sm(.05, .12, p) * .45 * (1 - veil)).toFixed(3);
+    // the opening (slogan out, HUD in): .02-.12 of the Swiss film; the Christmas one plays it by .016, over Geneva held still
+    const op = xmas ? p * 7.5 : p;
+    // faded as one layer, so the poster under the canvas never shows (at Christmas under the star's light, which hides the cut)
+    media.style.opacity = (1 - (xmas ? sm(U(.56), U(.6), p) : sm(.97, 1, p))).toFixed(3);
+    cue.style.opacity = (1 - sm(0, .03, op)).toFixed(3);
+    hud.style.opacity = (sm(.06, .12, op) * (1 - (xmas ? sm(U(0), U(.1), p) : sm(.88, .93, p)))).toFixed(3);
+    // the city darkens behind the slogan as it comes back (at Christmas the slogan lands on the clean page)
+    const veil = xmas ? 0 : sm(.9, .95, p);
+    const wish = xmas ? sm(.69, .715, p) * (1 - sm(.79, .80, p)) : 0;   // the scene darkens a little under the greeting
+    scrim.style.opacity = (1 - sm(.05, .12, op) * .45 * (1 - veil) * (1 - .6 * wish)).toFixed(3);
+    // the greeting, a line at a time, as the camera comes down on Bethlehem; it stays through the dive and leaves as the
+    // camera drops into the street (.79-.799)
+    greet.forEach((g, j) => {
+      const o = xmas ? sm(.70 + j * .012, .72 + j * .012, p) * (1 - sm(.79, .799, p)) : 0;
+      g.style.opacity = o.toFixed(3); g.style.transform = `translateY(${(24 * (1 - sm(.70 + j * .012, .724 + j * .012, p))).toFixed(1)}px)`;
+    });
     scrim.style.setProperty('--veil', veil.toFixed(3));
     // eyebrow and slogan open the film and leave with the first metres; the whole hero lands on the grid at the end
+    const u = xmas ? clamp01((p - V_END) / (1 - V_END)) : 0;
     kids.forEach((k, j) => {
       let o, y;
-      if (p < .5) { o = j < 2 ? 1 - sm(.02, .09, p) : 0; y = j < 2 ? dy - 60 * sm(0, .1, p) : 0; }
-      else { o = sm(.91 + j * .008, .95 + j * .008, p); y = 24 * (1 - o); }
+      if (p < .5) { o = j < 2 ? 1 - sm(.02, .09, op) : 0; y = j < 2 ? dy - 60 * sm(0, .1, op) : 0; }
+      else if (!xmas) { const a = .91 + j * .008; o = sm(a, a + .04, p); y = 24 * (1 - o); }
+      else if (j === 1 && api.rise) { o = u > LAND[1] ? 1 : 0; y = 0; riseTo(u); }
+      else { const a = LAND[j] ?? .85; o = sm(a, a + .06, u); y = 24 * (1 - o); }
       k.style.opacity = o.toFixed(3); k.style.transform = `translateY(${y.toFixed(1)}px)`;
     });
-    api.mark = 1 - sm(.88, .94, p);
-    if (!ended && p > .95) { ended = true; api.onEnd?.(); }
+    if (p < .5 && ry.length) { riseTo(null); ry.length = 0; }
+    api.mark = 1 - (xmas ? sm(U(.82), U(.92), p) : sm(.88, .94, p));
+    if (!ended && p > (xmas ? U(.9) : .95)) { ended = true; api.onEnd?.(); }
     fr.textContent = String(Math.round(p * 299) + 1).padStart(3, '0');
-    dot.style.left = `${(100 * Math.min(p / .66, 1)).toFixed(2)}%`;   // the flight reaches Geneva at .66
+    if (xmas) {
+      stops.forEach((s, i) => s.classList.toggle('on', p >= (i ? ST[i][0] : 0)));
+      legs.forEach((l, j) => {
+        l.style.setProperty('--k', clamp01((p - ST[j][1]) / (ST[j + 1][0] - ST[j][1])).toFixed(4));
+        l.classList.toggle('go', j ? p >= ST[1][1] : p < ST[1][1]);   // the dot rides the leg being flown, or waits at its end
+      });
+    } else dot.style.left = `${(100 * Math.min(p / .66, 1)).toFixed(2)}%`;   // the flight lands at .66 (Geneva)
     if (!scene) return;
     const S = scene.state(p);
     rd[0].textContent = `${df.format(Math.abs(S.lat))}° ${S.lat >= 0 ? 'N' : 'S'}`;
     rd[1].textContent = `${df.format(Math.abs(S.lon))}° ${S.lon >= 0 ? 'E' : 'W'}`;
-    rd[2].textContent = `${nf.format(Math.round(S.C[2]))} m`;
+    rd[2].textContent = `${nf.format(Math.round(S.altR ?? S.C[2]))} m`;   // (over Bethlehem the scene's ground is raised: its true height)
     rd[3].textContent = `${Math.round((S.psi * 180 / Math.PI % 360 + 360) % 360)}°`;
+    if (xmas) {
+      // the star over Bethlehem, rising over the horizon ahead; from the stable it stands straight overhead, out of view, and
+      // comes down into the frame as the camera tilts up to it, gaining presence; rising to it, it grows as the camera closes
+      // in (S.rise), then gives way to its own light
+      const L = scene.project('star', p);
+      if (L) { sx = L[0]; sy = L[1]; }
+      star.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) scale(${((1 + .4 * sm(.15, .3, u)) / (1 - S.rise) ** .6).toFixed(3)})`;
+      star.style.opacity = L ? (sm(.44, .5, p) * (1 - sm(.46, .56, u))).toFixed(3) : 0;
+      // its light: centred on the star, then gliding to the guiding star's place on the first grid line (the last on phones),
+      // where the guiding star is born as it arrives (.8-.86) and the rays' upright one lies on the grid line, fading into it
+      bloom.style.visibility = u > 0 && u < 1 ? 'inherit' : 'hidden';
+      if (u > 0) {
+        const g = sm(.62, .8, u), x = sx + (guide.x - sx) * g, y = sy + (guide.y - sy) * g, at = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+        bloom.style.setProperty('--x', `${x.toFixed(1)}px`); bloom.style.setProperty('--y', `${y.toFixed(1)}px`);
+        bloom.style.setProperty('--wr', `${(WR(u) * Math.hypot(vw, vh)).toFixed(1)}px`);
+        bWash.style.opacity = WO(u).toFixed(3); bLines.style.opacity = GO(u).toFixed(3);
+        const seen = L ? 1 : 0;                                    // before the star is ahead, no light of it
+        bHalo.style.cssText = `transform:${at} scale(${HS(u).toFixed(3)});opacity:${(seen * HO(u)).toFixed(3)}`;
+        bCore.style.cssText = `transform:${at} scale(${CS(u).toFixed(3)});opacity:${(seen * CO(u)).toFixed(3)}`;
+        const l = RL(u), w = RW(u), o = seen * RO(u), spin = 20 * sm(.22, .62, u);
+        // across, upright (it stays the screen's height as it settles on the grid line, and fades last), the diagonals
+        [[0, l, o], [90, Math.max(l, 2 * sm(.62, .74, u)), Math.max(o, sm(.6, .7, u) * (1 - sm(.8, .92, u)))], [45 + spin, l * .4, o * .6], [-45 + spin, l * .4, o * .6]]
+          .forEach(([r, len, op], i) => { bRays[i].style.cssText = `transform:${at} rotate(${r.toFixed(2)}deg) scale(${len.toFixed(3)},${w.toFixed(3)});opacity:${op.toFixed(3)}`; });
+      }
+      guide.born = sm(U(.82), U(.9), p);
+      // the nav's glass darkens while the light is high, so it still reads over it
+      const lit = (u > 0 && u < 1 ? sm(.4, .52, u) * (1 - sm(.66, .78, u)) : 0).toFixed(3);
+      if (lit !== navLit) { navLit = lit; nav.style.setProperty('--lit', lit); }
+    }
     // pins sit on their place in the scene; a label that would land on one already showing waits its turn
     const placed = [];
     ORDER.forEach(k => {
       const el = pins[k], w = WIN[k], L = scene.project(el.dataset.pin, p);
+      const f = xmas && Math.min(.03, (w[1] - w[0]) / 3) || .03;   // fades: the Christmas stations' short windows hold a third
       let o = 0;
       if (L) {
         const [X, Y] = L;
-        if (X > 40 && X < vw - 40 && Y > 110 && Y < vh - 90) o = sm(w[0], w[0] + .03, p) * (1 - sm(w[1] - .03, w[1], p));
+        if (X > 40 && X < vw - 40 && Y > 110 && Y < vh - 90) o = sm(w[0], w[0] + f, p) * (1 - sm(w[1] - f, w[1], p));
         if (o > .01 && placed.some(([a, b]) => Math.abs(a - X) < 200 && Math.abs(b - Y) < 74)) o = 0;
         if (o > .01) placed.push([X, Y]);
         el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
@@ -357,6 +509,7 @@ if (!reduce) {
   // characters on wide screens; words on phones, where per-character boxes lose kerning and the slogan would wrap
   const sp1 = innerWidth >= 768 ? splitText($('.hero h1'), { chars: { wrap: 'clip' } }).chars : splitText($('.hero h1'), { words: { wrap: 'clip' } }).words;
   const chars = sp1;
+  if (film) film.rise = chars;                            // the film's end lands the slogan with the same rise
   const tl = createTimeline()
     .add($('.hero .eyebrow'), { opacity: [0, 1], duration: T.t.move, ease: T.ease.enter }, 0)
     .add(chars, { y: ['105%', '0%'], duration: 700, ease: T.ease.enter, delay: stagger(16) }, 60);
