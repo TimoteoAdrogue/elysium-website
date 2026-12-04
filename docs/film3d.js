@@ -110,7 +110,7 @@ void main() {
 }`;
 const CITY_VS = `#version 300 es
 precision highp float;
-in vec2 a_xy; in vec2 a_hg; in vec4 a_f;
+layout(location = 0) in vec2 a_xy; layout(location = 1) in vec2 a_hg; layout(location = 2) in vec4 a_f;
 uniform vec2 u_g; uniform vec3 u_cam, u_f, u_r, u_u; uniform vec4 u_proj;
 uniform float u_exag, u_city, u_cfog, u_top, u_faces;
 out float v_i;
@@ -176,7 +176,7 @@ void main() {
 // its faces turns from the camera; edges near the manger take its warm light
 const NAT_VS = `#version 300 es
 precision highp float;
-in vec3 a_p, a_m, a_n1, a_n2; in vec2 a_k;
+layout(location = 0) in vec3 a_p; in vec3 a_m, a_n1, a_n2; in vec2 a_k;
 uniform vec3 u_o, u_kid; uniform vec2 u_rx, u_fw; uniform float u_s, u_amp, u_fog;
 uniform vec3 u_cam, u_f, u_r, u_u; uniform vec4 u_proj;
 out float v_i, v_w;
@@ -193,6 +193,60 @@ void main() {
 const NAT_FS = `#version 300 es
 precision mediump float; in float v_i, v_w; uniform float u_gain; out vec4 o;
 void main() { o = vec4(mix(vec3(1.0), vec3(1.0, .76, .48), .75 * v_w) * v_i * u_gain, 1.0); }`;
+// Bethlehem's domes: one dome (dome.bin, radius 1, mm) drawn at each roof's place and size (a_i: x, y from the Church, base
+// height over the stable's ground as drawn, radius), its outline where it turns from the camera, as NAT_VS draws
+const DOME_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_p; in vec3 a_m, a_n1, a_n2; in vec2 a_k; in vec4 a_i;
+uniform vec3 u_o; uniform float u_amp, u_fog;
+uniform vec3 u_cam, u_f, u_r, u_u; uniform vec4 u_proj;
+out float v_i, v_w;
+vec3 W(vec3 p) { return vec3(u_o.xy + a_i.xy + a_i.w * p.xy * .001, u_o.z + a_i.z + a_i.w * p.z * .001); }
+void main() {
+  vec3 P = W(a_p), d = P - u_cam; float zc = dot(d, u_f);
+  gl_Position = vec4(dot(d, u_r) * u_proj.x, dot(d, u_u) * u_proj.y, zc * u_proj.z + u_proj.w, zc);
+  vec3 e = u_cam - W(a_m);
+  float sil = step(dot(a_n1, e) * dot(a_n2, e), 0.0);
+  v_w = 0.0; v_i = u_amp * a_k.x * max(a_k.y, sil) * exp(-zc / u_fog) * min(1.0, zc / 4.0);
+}`;
+// Bethlehem's stone: the walls' faces drawn again for their courses (every .62 m up) and joints (every 1.2 m along, staggered
+// course by course), faint, on walls only (a face turned up shows none), and gone where they would crowd under a few pixels.
+// MASONC_VS: the town's houses (city.bin's, as CITY_VS); MASONN_VS: the modelled houses and the churches (as NAT_VS)
+const MASON_FS = `#version 300 es
+precision highp float; in vec3 v_p; in float v_f; uniform float u_amp; out vec4 o;
+void main() {
+  vec3 n = normalize(cross(dFdx(v_p), dFdy(v_p)));
+  if (abs(n.z) > .55 || v_f < .004) discard;
+  float cz = v_p.z / .62, wz = fwidth(cz);
+  vec2 t = normalize(vec2(-n.y, n.x) + 1e-6);
+  float cx = dot(v_p.xy, t) / 1.2 + .5 * mod(floor(cz), 2.0), wx = fwidth(cx);
+  float lz = 1.0 - smoothstep(0.0, 1.5 * wz, abs(fract(cz + .5) - .5));
+  float lx = 1.0 - smoothstep(0.0, 1.5 * wx, abs(fract(cx + .5) - .5));
+  float k = 1.0 - smoothstep(.12, .3, max(wz, wx * .6));
+  o = vec4(vec3(1.0, .96, .9) * u_amp * v_f * k * max(lz, .7 * lx), 1.0);
+}`;
+const MASONC_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_xy; layout(location = 1) in vec2 a_hg; layout(location = 2) in vec4 a_f;
+uniform vec2 u_g; uniform vec3 u_cam, u_f, u_r, u_u; uniform vec4 u_proj; uniform float u_exag, u_fog;
+out vec3 v_p; out float v_f;
+void main() {
+  float h = a_hg.x * .1, g = a_hg.y * .1, fade = a_f.z / 255.0;
+  vec3 d = vec3(a_xy + u_g, g * u_exag + a_f.x * h * max(u_exag, .02)) - u_cam; float zc = dot(d, u_f);
+  gl_Position = vec4(dot(d, u_r) * u_proj.x, dot(d, u_u) * u_proj.y, zc * u_proj.z + u_proj.w, zc);
+  v_p = vec3(a_xy, d.z + u_cam.z); v_f = fade < .35 ? 0.0 : exp(-zc / u_fog);
+}`;
+const MASONN_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_p;
+uniform vec3 u_o; uniform vec2 u_rx, u_fw; uniform float u_s, u_fog;
+uniform vec3 u_cam, u_f, u_r, u_u; uniform vec4 u_proj;
+out vec3 v_p; out float v_f;
+void main() {
+  vec3 p = a_p * .001, l = vec3(u_s * (p.x * u_rx + p.y * u_fw), u_o.z + u_s * p.z), d = vec3(u_o.xy, 0.0) + l - u_cam; float zc = dot(d, u_f);
+  gl_Position = vec4(dot(d, u_r) * u_proj.x, dot(d, u_u) * u_proj.y, zc * u_proj.z + u_proj.w, zc);
+  v_p = l; v_f = exp(-zc / u_fog);
+}`;
 // soft light: a disc facing the camera (the manger's glow, never smaller than u_min device px), the star's light standing
 // over the stable as a shaft turned to the camera, and its pool on the ground
 const GLOW_VS = `#version 300 es
@@ -490,6 +544,7 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
     return { p, U };
   };
   const PL = compile(LINE_VS, FS), PC = compile(CITY_VS, FS), PJ = compile(JET_VS, FS);
+  const PD = xm && compile(DOME_VS, NAT_FS), PCM = xm && compile(MASONC_VS, MASON_FS), PNM = xm && compile(MASONN_VS, MASON_FS);
   const PN = xm && compile(NAT_VS, NAT_FS), PG = xm && compile(GLOW_VS, GLOW_FS), PW = xm && compile(LIT_VS, PT_FS), PS = xm && compile(SPARK_VS, PT_FS);
   const texture = im => {
     const tx = gl.createTexture();
@@ -548,11 +603,11 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
     }
     return vao;
   }
-  function makeNat(buf) {
+  function makeNat(buf, PP = PN, inst = null) {
     const [nV, nT, nE] = new Uint32Array(buf, 0, 3);
     let o = 12; const take = (Ty, n) => { const a = new Ty(buf, o, n); o += n * Ty.BYTES_PER_ELEMENT; return a; };
     const V = take(Int16Array, 3 * nV), T = take(Uint16Array, 3 * nT), E = take(Uint16Array, 2 * nE), N = take(Int8Array, 6 * nE), K = take(Uint8Array, 3 * nE);
-    const fv = attrs(PN, [['a_p', V, 3, gl.SHORT, false]]);
+    const fv = attrs(PP, [['a_p', V, 3, gl.SHORT, false]]);
     const fb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, fb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, T, gl.STATIC_DRAW);
     const ep = new Int16Array(6 * nE), em = new Int16Array(6 * nE), n1 = new Int8Array(6 * nE), n2 = new Int8Array(6 * nE), kk = new Uint8Array(4 * nE);
     for (let e = 0; e < nE; e++) for (let c = 0; c < 3; c++) {
@@ -561,9 +616,14 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
       n1[6 * e + c] = n1[6 * e + 3 + c] = N[6 * e + c]; n2[6 * e + c] = n2[6 * e + 3 + c] = N[6 * e + 3 + c];
       kk.set([K[3 * e], K[3 * e + 2], K[3 * e + 1], K[3 * e + 2]], 4 * e);
     }
-    const ev = attrs(PN, [['a_p', ep, 3, gl.SHORT, false], ['a_m', em, 3, gl.SHORT, false], ['a_n1', n1, 3, gl.BYTE, true], ['a_n2', n2, 3, gl.BYTE, true], ['a_k', kk, 2, gl.UNSIGNED_BYTE, true]]);
+    const ev = attrs(PP, [['a_p', ep, 3, gl.SHORT, false], ['a_m', em, 3, gl.SHORT, false], ['a_n1', n1, 3, gl.BYTE, true], ['a_n2', n2, 3, gl.BYTE, true], ['a_k', kk, 2, gl.UNSIGNED_BYTE, true]]);
+    if (inst) for (const vao of [fv, ev]) {
+      gl.bindVertexArray(vao); const loc = gl.getAttribLocation(PP.p, 'a_i'), b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(loc, 1);
+    }
     gl.bindVertexArray(null);
-    return { fv, fb, ev, nT, nE };
+    return { fv, fb, ev, nT, nE, nI: inst ? inst.length / 4 : 0 };
   }
   function makeTown(buf) {
     const n = new Uint32Array(buf, 0, 1)[0], hd = new Uint32Array(buf, 4, 2 * n), o = 4 + 8 * n, vao = gl.createVertexArray(), b = gl.createBuffer();
@@ -580,9 +640,37 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
   // (Bethlehem's houses and lights stand at their own height on its raised ground: the old town's streets stay open to the sky)
   const HK = 1 / 1.6;
   const XL = {};
-  if (xm) Promise.all([...['wide', 'patch', 'town'].map(k => bitmap(base + `xmas/${k}.png`)), ...['bethlehem', 'zurich', 'nativity', 'town'].map(k => fetch(base + `xmas/${k}.bin` + v).then(r => r.arrayBuffer()))])
-    .then(([wi, pi, ti, bb, zb, nb, tb]) => {
-      XL.wide = texture(wi); XL.patch = texture(pi); XL.ground = texture(ti); XL.town = makeCity(bb, HK); XL.zurich = makeCity(zb); XL.nat = makeNat(nb); XL.lights = makeTown(tb); XL.onload?.();
+  // the shepherds coming down from the hamlets (xmeta 'paths': [x, y, ground] every 5 m, from each hamlet to the way or the
+  // square) and the kings on their road from the east ('kings'): a point and heading by distance along each
+  const track = P => {
+    const Q = P.map(q => [xm.bethlehem[0] + q[0], xm.bethlehem[1] + q[1], q[2]]), L = [0];
+    for (let i = 1; i < Q.length; i++) L.push(L[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+    const len = L.at(-1);
+    return { len, at(s) {
+      s = Math.min(Math.max(s, 0), len); let i = 1; while (i < Q.length - 1 && L[i] < s) i++;
+      const a = Q[i - 1], b = Q[i], u = (s - L[i - 1]) / (L[i] - L[i - 1] || 1);
+      return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, Math.atan2(b[0] - a[0], b[1] - a[1])];
+    } };
+  };
+  const TRACKS = xm ? xm.paths.map(track) : [], KTRACK = xm && track(xm.kings);
+  // who is on the paths now (time in s): a shepherd and his sheep every 140 m on each, walking at 2.6 m/s (twice life size,
+  // as the stable), fading in at the hamlet and out where the path meets the town; [x, y, ground, heading, presence]
+  const walkers = T => {
+    const out = [];
+    TRACKS.forEach((tr, j) => {
+      for (let s0 = 0; s0 < tr.len + 60; s0 += 140) {
+        const s = (s0 + 37 * j + 2.6 * T) % (tr.len + 60) - 30, f = sm(0, 25, s) * (1 - sm(tr.len - 25, tr.len, s));
+        if (f > .01) out.push([...tr.at(s), f]);
+      }
+    });
+    return out;
+  };
+  if (xm) Promise.all([...['wide', 'patch', 'town'].map(k => bitmap(base + `xmas/${k}.png`)), ...['bethlehem', 'zurich', 'nativity', 'town', 'flock', 'kings', 'old', 'houses', 'dome', 'domes'].map(k => fetch(base + `xmas/${k}.bin` + v).then(r => r.arrayBuffer()))])
+    .then(([wi, pi, ti, bb, zb, nb, tb, fb, kb, ob, hb, db, ib]) => {
+      XL.wide = texture(wi); XL.patch = texture(pi); XL.ground = texture(ti); XL.town = makeCity(bb, HK); XL.zurich = makeCity(zb); XL.nat = makeNat(nb); XL.lights = makeTown(tb);
+      XL.flock = makeNat(fb); XL.kings = makeNat(kb); XL.old = makeNat(ob);
+      XL.houses = []; for (let i = 0, o = 4, n = new Uint32Array(hb, 0, 1)[0]; i < n; i++) { const L = new Uint32Array(hb, o, 1)[0]; XL.houses.push(makeNat(hb.slice(o + 4, o + 4 + L))); o += 4 + L; }
+      XL.domes = makeNat(db, PD, new Float32Array(ib, 4, 4 * new Uint32Array(ib, 0, 1)[0])); XL.onload?.();
     }).catch(() => {});
 
   let W = 1, H = 1, cssW = 1, cssH = 1, scale = 1, grid = [], proj = [1, 1, 1, 0], tanH = 1, tanV = 1;
@@ -817,17 +905,54 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
     const N = nat, z0 = N.o[2] * S.exag, kid = [N.kid[0], N.kid[1], z0 + N.kid[2]];
     gl.useProgram(PN.p); camU(PN, S);
     gl.uniform3f(PN.U.u_o, N.o[0], N.o[1], z0); gl.uniform2fv(PN.U.u_rx, N.rx); gl.uniform2fv(PN.U.u_fw, N.fw); gl.uniform1f(PN.U.u_s, N.k);
+    // the shepherds walking (flock.bin) and the kings riding (kings.bin), each stood on its path, twice life size: the kings
+    // keep to their road from the east as the camera comes down (.70-.86) and stop 70 m short of the way (seen ahead on the
+    // left as the camera flies the street, .80-.82); the kings a little larger, so they read from there
+    const T = time / 1000, WK = XL.flock ? walkers(T) : [], kg = KTRACK && KTRACK.at(KTRACK.len - 300 + 230 * sm(.70, .86, S.t)), KK = 1.5 * N.k;
+    const inst = (m, w, k, amp) => {
+      gl.uniform3f(PN.U.u_o, w[0], w[1], w[2] * S.exag); gl.uniform2f(PN.U.u_rx, Math.cos(w[3]), -Math.sin(w[3])); gl.uniform2f(PN.U.u_fw, Math.sin(w[3]), Math.cos(w[3])); gl.uniform1f(PN.U.u_s, k);
+      if (amp == null) { gl.bindVertexArray(m.fv); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.fb); gl.drawElements(gl.TRIANGLES, 3 * m.nT, gl.UNSIGNED_SHORT, 0); }
+      else { gl.uniform1f(PN.U.u_amp, amp); gl.bindVertexArray(m.ev); gl.drawArrays(gl.LINES, 0, 2 * m.nE); }
+    };
+    const close = w => Math.hypot(w[0] - S.C[0], w[1] - S.C[1]) < 900;   // farther, a figure is a few pixels: its lantern says it
+    const domes = amp => {                                // every roof's dome at once (its faces, or its outline at amp)
+      const m = XL.domes; gl.useProgram(PD.p); camU(PD, S); gl.uniform3f(PD.U.u_o, xm.bethlehem[0], xm.bethlehem[1], z0);
+      if (amp == null) { gl.bindVertexArray(m.fv); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.fb); gl.drawElementsInstanced(gl.TRIANGLES, 3 * m.nT, gl.UNSIGNED_SHORT, 0, m.nI); }
+      else { gl.uniform1f(PD.U.u_amp, amp); gl.uniform1f(PD.U.u_fog, 3000); gl.uniform1f(PD.U.u_gain, 1.1); gl.bindVertexArray(m.ev); gl.drawArraysInstanced(gl.LINES, 0, 2 * m.nE, m.nI); }
+    };
+    // the old town's churches (old.bin: decimetres from the Church, on the map's axes, heights over the stable's ground)
+    const OLD = [xm.bethlehem[0], xm.bethlehem[1], z0 / S.exag, 0];
     if (faces) {
       gl.bindVertexArray(n.fv); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, n.fb);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
       gl.drawElements(gl.TRIANGLES, 3 * n.nT, gl.UNSIGNED_SHORT, 0);
+      WK.forEach(w => close(w) && inst(XL.flock, w, N.k));
+      if (kg && close(kg)) inst(XL.kings, kg, KK);
+      if (XL.old) { inst(XL.old, OLD, 100); XL.houses.forEach(m => inst(m, OLD, 100)); domes(); }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       return;
     }
     gl.bindVertexArray(n.ev); gl.uniform3fv(PN.U.u_kid, kid);
     gl.uniform1f(PN.U.u_amp, a); gl.uniform1f(PN.U.u_fog, 3000); gl.uniform1f(PN.U.u_gain, 1.1);
-    gl.blendEquation(gl.MAX); gl.drawArrays(gl.LINES, 0, 2 * n.nE); gl.blendEquation(gl.FUNC_ADD);
-    const T = time / 1000, dist = Math.hypot(kid[0] - S.C[0], kid[1] - S.C[1], kid[2] - S.C[2]);
+    gl.blendEquation(gl.MAX); gl.drawArrays(gl.LINES, 0, 2 * n.nE);
+    WK.forEach(w => close(w) && inst(XL.flock, w, N.k, a * w[4]));
+    if (kg && close(kg)) inst(XL.kings, kg, KK, a);
+    if (XL.old) {                                       // (no manger's light on them)
+      gl.uniform3f(PN.U.u_kid, 0, 0, -1e6); inst(XL.old, OLD, 100, a); XL.houses.forEach(m => inst(m, OLD, 100, a)); gl.uniform3fv(PN.U.u_kid, kid);
+      domes(a); gl.useProgram(PN.p);
+    }
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.uniform3f(PN.U.u_o, N.o[0], N.o[1], z0); gl.uniform2fv(PN.U.u_rx, N.rx); gl.uniform2fv(PN.U.u_fw, N.fw); gl.uniform1f(PN.U.u_s, N.k);
+    const dist = Math.hypot(kid[0] - S.C[0], kid[1] - S.C[1], kid[2] - S.C[2]);
+    if (XL.old) {                                         // the stone of Bethlehem's walls, over the faces already in depth
+      gl.useProgram(PCM.p); camU(PCM, S); gl.bindVertexArray(XL.town.vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, XL.town.fBuf);
+      gl.uniform2fv(PCM.U.u_g, xm.bethlehem); gl.uniform1f(PCM.U.u_exag, S.exag); gl.uniform1f(PCM.U.u_amp, .22 * a); gl.uniform1f(PCM.U.u_fog, 650);
+      gl.drawElements(gl.TRIANGLES, XL.town.IF, gl.UNSIGNED_INT, 0);
+      gl.useProgram(PNM.p); camU(PNM, S); gl.uniform3f(PNM.U.u_o, xm.bethlehem[0], xm.bethlehem[1], z0); gl.uniform2f(PNM.U.u_rx, 1, 0); gl.uniform2f(PNM.U.u_fw, 0, 1);
+      gl.uniform1f(PNM.U.u_s, 100); gl.uniform1f(PNM.U.u_amp, .22 * a); gl.uniform1f(PNM.U.u_fog, 650);
+      for (const m of [XL.old, ...XL.houses]) { gl.bindVertexArray(m.fv); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.fb); gl.drawElements(gl.TRIANGLES, 3 * m.nT, gl.UNSIGNED_SHORT, 0); }
+      gl.useProgram(PN.p);
+    }
     if (XL.lights) {                                      // the streets and the square, and the way to the stable lit
       const bt = XL.lights.batch;
       gl.useProgram(PW.p); camU(PW, S); gl.bindVertexArray(XL.lights.vao);
@@ -852,6 +977,13 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
       gl.enable(gl.DEPTH_TEST); gl.uniform1f(PW.U.u_air, 0); gl.uniform1f(PW.U.u_lift, 0);
       pass(5, 3.2 * a, [1, .9, .7], S.lit, 0, [170, 1.8, 5], .4);    // the bulbs, breathing
       pass(6, .9 * a, [1, .74, .44], S.lit, 0, [90, 1.2, 2.6]);  // a few windows over the way
+      pass(7, 1.1 * a, [1, .8, .55], 1, 1, [1, 1, 1], 0, 3000);   // the hamlets' paths down to the town, trodden,
+      pass(8, 2 * a, [1, .72, .44], 1, 2, [800, 6, 30]);          // and their torches: a halo
+      pass(8, 2.8 * a, [1, .86, .62], 1, 0, [240, 1.8, 5.5]);     // and the flame
+      pass(9, .5 * a, [1, 1, 1], 1, 1, [1, 1, 1], 0, 900);        // the old town's roof rims, arched doors and windows
+      gl.uniform1f(PW.U.u_air, 400); gl.uniform1f(PW.U.u_lift, 2);   // from afar, lines of light coming down from the hills
+      pass(8, 1.3 * a, [1, .72, .44], 1, 2, [5000, 8, 34], 0, 3000);   // (hidden behind what stands in front, so no stray light)
+      gl.uniform1f(PW.U.u_air, 0); gl.uniform1f(PW.U.u_lift, 0);
     }
     const top = meta.pins.star[2] * S.exag + meta.pins.star[3] - z0;
     gl.useProgram(PS.p); camU(PS, S); gl.bindVertexArray(emptyVAO);   // starlight round the shaft
@@ -875,6 +1007,11 @@ export async function createFilm(canvas, base, portrait, v = '', xmas = false) {
     glow(kid, [1.8 * N.k, 0], 9, .3 * a * near, 0, [1, .8, .56]);
     gl.disable(gl.DEPTH_TEST); glow(kid, [1.8 * N.k, 0], 9, .3 * a * (1 - near) * S.lit, 0, [1, .8, .56]); gl.enable(gl.DEPTH_TEST);
     glow(kid, [.35 * N.k, 0], 2.5, .7 * a, 0, [1, .85, .62]);
+    // the shepherds' lanterns (in the left hand) and the kings' lights, seen from afar as lights walking down to the town
+    const lamp = (w, x, y, z, amp, k = N.k) => { const c = Math.cos(w[3]), s = Math.sin(w[3]);
+      glow([w[0] + k * (x * c + y * s), w[1] + k * (-x * s + y * c), w[2] * S.exag + k * z], [.9 * k, 0], 3, amp, 0, [1, .8, .52]); };
+    WK.forEach(w => lamp(w, -.32, .28, .9, a * w[4]));
+    if (kg) [[0, .66, 2.5], [.7, -3.74, 2.5], [-.5, -8.14, 2.5]].forEach(([x, y, z]) => lamp(kg, x, y, z, .8 * a, KK));
   }
   return { draw, project, state: st, resize, gl, xl: XL };
 }

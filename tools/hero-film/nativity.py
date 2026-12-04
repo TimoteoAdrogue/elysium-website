@@ -1,106 +1,20 @@
 # The Nativity for the Christmas film (assets/hero3d/xmas/nativity.bin): a gabled wooden stable with the manger and the
-# Child, Mary kneeling, Joseph with his staff and the three kings with their gifts, as low-poly volumes for film3d.js's
+# Child, Mary kneeling, Joseph with his staff and two shepherds with their sheep (the kings are still on the road: they
+# ride their camels in kings.bin, and the shepherds coming down from the hills walk as flock.bin), as low-poly volumes for film3d.js's
 # hidden-line style: the faces fill the depth buffer, the edges are drawn as lines. Life-size metres, x to the right as
 # seen from the front, y into the stable, z up, origin at the middle of its open front on the ground; film3d.js turns it
 # to face the camera's approach, scales it and stands it on xmeta's 'manger' pin.
 # Each edge keeps its two faces' normals: a crease (or an open border, or a line drawn on purpose) always shows, a smooth
 # edge only where it turns from the camera (a silhouette), so the rounded figures read by their outlines.
 #   nativity.bin  u32 nV, nT, nE | i16 vertices (mm) x3 | u16 triangles x3 | u16 edges x2 | i8 their normals x6 | u8 [k0, k1, crease]
-import numpy as np, struct, os, math
+#   flock.bin     the same: a shepherd walking with his crook and lantern (in his left hand at (-.32, .28, .95)), three sheep
+#                 ahead of him; forward is +y, his feet at the origin
+#   kings.bin     the same: the three kings on their camels, one behind the other, forward +y, the first camel's feet at the
+#                 origin
+import numpy as np, os, math
 D = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(D, '..', '..', 'assets', 'hero3d', 'xmas', 'nativity.bin')
-V, T, E = [], [], []                                     # vertices, triangles, edges (i, j, n1, n2, k0, k1, crease)
-XF = [0.0, 0.0, 0.0]                                     # where the figure being built stands: x, y, facing (0 = into the stable)
-
-def place(p):
-    x, y, a = XF; c, s = math.cos(a), math.sin(a)       # figure space: forward +y, right +x
-    return np.array([x + p[0]*c + p[1]*s, y - p[0]*s + p[1]*c, p[2]])
-
-def mesh(pts, faces, refs, k=1.0, sharp=35, force=(), edges=True):
-    """faces: index tuples (tris or quads, split into tris), each turned to face away from its ref point"""
-    P = [place(p) for p in pts]; base = len(V); V.extend(P)
-    tris, owner = [], {}
-    for f, r in zip(faces, refs):
-        for t in ([f] if len(f) == 3 else [(f[0], f[1], f[2]), (f[0], f[2], f[3])]):
-            a, b, c = (P[i] for i in t)
-            n = np.cross(b - a, c - a); ln = np.linalg.norm(n)
-            if ln < 1e-12: continue
-            if np.dot(n, (a + b + c)/3 - place(r)) < 0: t = (t[0], t[2], t[1]); n = -n
-            tris.append((t, n/ln))
-    for j, (t, n) in enumerate(tris):
-        T.append(tuple(base + i for i in t))
-        for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): owner.setdefault(tuple(sorted(e)), []).append(n)
-    force = {tuple(sorted(e)) for e in force}
-    for e, ns in owner.items() if edges else ():
-        n1, n2 = ns[0], ns[1] if len(ns) > 1 else ns[0]
-        ang = np.degrees(np.arccos(np.clip(np.dot(n1, n2), -1, 1)))
-        if len(ns) > 1 and ang < 1 and e not in force: continue      # inside a flat face: never an outline
-        crease = len(ns) == 1 or e in force or ang > sharp
-        E.append((base + e[0], base + e[1], n1, n2, k, k, crease))
-
-def line(pts, ks):
-    """a line drawn as it is, with an intensity per point"""
-    base = len(V); V.extend(place(p) for p in pts); z = np.zeros(3)
-    for i in range(len(pts) - 1): E.append((base + i, base + i + 1, z, z, ks[i], ks[i+1], True))
-
-def hexa(c, k=1.0):
-    """8 corners: the bottom face (4) then the top face above it"""
-    m = np.mean(c, 0)
-    mesh(c, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], [m]*6, k)
-
-def box(x0, x1, y0, y1, z0, z1, k=1.0):
-    hexa([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], k)
-
-def beam(a, b, ax, wa, wb, k=1.0):
-    """a plank from a to b, wa wide along ax and wb thick across it"""
-    a, b, ax = np.array(a, float), np.array(b, float), np.array(ax, float)
-    d = (b - a)/np.linalg.norm(b - a); u = ax - d*np.dot(ax, d); u = u/np.linalg.norm(u)*wa/2; v = np.cross(d, u); v = v/np.linalg.norm(v)*wb/2
-    hexa([a-u-v, a+u-v, a+u+v, a-u+v, b-u-v, b+u-v, b+u+v, b-u+v], k)
-
-def loft(rings, n=14, k=1.0, caps=(True, True), bands=(), zig=None, domes=None):
-    """rings: (centre, e1, e2): an ellipse c + cos e1 + sin e2. bands: ring indices drawn as lines (a belt, a swaddling
-    band). zig: lift every other point of the last ring by this much (a crown's points). The caps rise to a point (domes,
-    by default half the end ring's radius): a flat cap seen from below would show its rim as an outline"""
-    pts, faces, refs, force = [], [], [], []
-    for r, (c, e1, e2) in enumerate(rings):
-        for i in range(n):
-            a = 2*math.pi*i/n
-            p = np.array(c, float) + math.cos(a)*np.array(e1, float) + math.sin(a)*np.array(e2, float)
-            if zig and r == len(rings) - 1 and i % 2 == 0: p = p + np.array([0, 0, zig])
-            pts.append(p)
-    for r in range(len(rings) - 1):
-        m = (np.array(rings[r][0], float) + np.array(rings[r+1][0], float))/2
-        for i in range(n):
-            j = (i + 1) % n; faces.append((r*n + i, r*n + j, (r+1)*n + j, (r+1)*n + i)); refs.append(m)
-    for r in bands: force += [(r*n + i, r*n + (i + 1) % n) for i in range(n)]
-    for q, (end, on) in enumerate(zip((0, len(rings) - 1), caps)):
-        if not on: continue
-        ce, inner = np.array(rings[end][0], float), np.array(rings[1 if end == 0 else end - 1][0], float)
-        dome = domes[q] if domes else .25*(np.linalg.norm(rings[end][1]) + np.linalg.norm(rings[end][2]))
-        c = len(pts); pts.append(ce + (ce - inner)/np.linalg.norm(ce - inner)*dome)
-        for i in range(n): faces.append((end*n + i, end*n + (i + 1) % n, c)); refs.append(inner)
-    mesh(pts, faces, refs, k, force=force)
-
-vr = lambda y, z, rx, ry, x=0.0: ((x, y, z), (rx, 0, 0), (0, ry, 0))           # a level ring of a standing body
-
-def ball(c, r, n=12, k=1.0):
-    rings = [((c[0], c[1], c[2] + r*math.cos(a)), (r*math.sin(a), 0, 0), (0, r*math.sin(a), 0)) for a in np.linspace(.35, math.pi - .35, 6)]
-    loft(rings, n, k, domes=(r*(1 - math.cos(.35)),)*2)
-
-def tube(a, b, r0, r1, n=8, k=1.0, steps=3):
-    a, b = np.array(a, float), np.array(b, float); d = (b - a)/np.linalg.norm(b - a)
-    e1 = np.cross(d, [0, 0, 1] if abs(d[2]) < .9 else [1, 0, 0]); e1 /= np.linalg.norm(e1); e2 = np.cross(d, e1)
-    loft([(a + (b - a)*s, e1*(r0 + (r1 - r0)*s), e2*(r0 + (r1 - r0)*s)) for s in np.linspace(0, 1, steps)], n, k)
-
-def lathe(c, prof, n=12, k=1.0):
-    """a turned vessel standing at c: (radius, height) from the foot up"""
-    loft([((c[0], c[1], c[2] + h), (r, 0, 0), (0, r, 0)) for r, h in prof], n, k)
-
-def crown(z, r, h, pts=5):
-    loft([vr(.0, z, r, r), vr(.0, z + h*.55, r*1.08, r*1.08)], 2*pts, 1.0, caps=(False, False), zig=h*.45)
-
-def figure(x, y, face):
-    XF[:] = [x, y, math.radians(face)]
+from lowpoly import *
 
 # ---- the stable: 5 m by 3.4 m, eaves at 2.2 m, ridge 3.7 m; open at the front, boarded at the back and in the front gable
 XF[:] = [0, 0, 0]
@@ -164,24 +78,33 @@ loft([vr(.0, 1.4, .2, .16), vr(.01, 1.5, .15, .14), vr(.02, 1.6, .13, .13), vr(.
 tube((.2, 0, 1.38), (.3, .17, 1.12), .055, .045)          # his arm to the staff
 line([(.32, .2, 0), (.32, .2, 1.7), (.33, .2, 1.8), (.38, .2, 1.86), (.44, .2, 1.84), (.46, .2, 1.78), (.43, .2, 1.73)], [1]*7)
 
-# ---- the three kings, come in from the right: one kneels with a casket, two stand with an urn and a jar
-def king(standing):
-    if standing:
-        loft([vr(0, 0, .3, .27), vr(0, .5, .25, .21), vr(0, 1.0, .22, .17), vr(0, 1.28, .23, .16), vr(0, 1.42, .24, .16),
-              vr(.01, 1.48, .12, .11), vr(.02, 1.51, .07, .07)], 16, bands=(2,))
-        ball((0, .03, 1.62), .105); crown(1.685, .095, .13); s, z = 1.36, 1.1
-    else:
-        loft([vr(.05, 0, .3, .4), vr(.02, .12, .28, .37), vr(-.02, .3, .24, .28), vr(-.01, .46, .21, .18), vr(.02, .64, .22, .15),
-              vr(.05, .78, .24, .15), vr(.07, .84, .12, .11), vr(.08, .87, .07, .07)], 16, bands=(3,))
-        ball((0, .1, .98), .105); crown(1.045, .095, .13); s, z = .76, .66
-    for x in (-.2, .2): tube((x, .03, s), (x*.4, .3, z), .055, .045)
-    return z
-figure(1.75, .45, -75)
-z = king(False); box(-.13, .13, .3, .46, z - .02, z + .1); hexa([(-.14, .29, z + .1), (.14, .29, z + .1), (.14, .47, z + .1), (-.14, .47, z + .1), (-.1, .33, z + .16), (.1, .33, z + .16), (.1, .43, z + .16), (-.1, .43, z + .16)])
-figure(2.95, -.25, -70)
-z = king(True); lathe((0, .36, z - .1), [(.045, 0), (.08, .06), (.07, .13), (.045, .16), (.06, .19), (.02, .24)])
-figure(4.0, -.85, -65)
-z = king(True); lathe((0, .35, z - .16), [(.05, 0), (.065, .14), (.045, .24), (.055, .27), (.035, .3), (.01, .34)])
+# ---- two shepherds, come in from the right: one kneels, his hands joined; one stands leaning on his crook. Their sheep
+def headcloth(z):                                         # a cloth over the head (z: the head's middle), falling wide to the
+    loft([vr(.0, z - .24, .24, .2), vr(.0, z - .13, .18, .16), vr(.01, z - .02, .13, .13), vr(.01, z + .05, .125, .125),
+          vr(.01, z + .12, .1, .1), vr(.01, z + .16, .05, .055)], 14, bands=(3,))   # shoulders, a cord round it
+def crook(x, y, z0, z1):                                  # a staff, its hook turned out
+    tube((x, y, z0), (x, y, z1), .028, .024, 6, steps=2)
+    line([(x, y, z1), (x + .02, y, z1 + .1), (x + .08, y, z1 + .17), (x + .16, y, z1 + .15), (x + .19, y, z1 + .07), (x + .15, y, z1 + .01)], [1]*6)
+def shepherd(pose):
+    if pose == 'kneel':
+        loft([vr(.05, 0, .28, .38), vr(.02, .12, .26, .35), vr(-.02, .3, .23, .27), vr(-.01, .46, .2, .17), vr(.02, .64, .21, .15),
+              vr(.05, .78, .22, .14), vr(.07, .84, .11, .1), vr(.08, .87, .07, .07)], 14, bands=(3,))
+        headcloth(.98); beam((0, .2, .62), (0, .3, .78), (1, 0, 0), .07, .06)
+    else:                                                 # standing or walking: a robe girt at the waist, a cloak's fall behind
+        loft([vr(0, 0, .26, .22), vr(-.02, .45, .23, .19), vr(0, .95, .21, .16), vr(0, 1.25, .22, .15), vr(0, 1.38, .22, .15),
+              vr(.01, 1.44, .12, .11), vr(.02, 1.47, .07, .07)], 14, bands=(2,))
+        headcloth(1.6)
+        tube((.2, 0, 1.36), (.3, .2, 1.1), .05, .045); crook(.32, .22, 0, 1.62)
+def sheep(x, y, face, lying=False):                      # a rounded fleece, the head held up and forward, ears out
+    figure(x, y, face); zb = .3 if lying else .56
+    loft([((0, yy, zb + dz), (r, 0, 0), (0, 0, r*.95)) for yy, r, dz in ((-.52, .08, .02), (-.46, .2, .02), (-.3, .29, .04), (-.05, .32, .05), (.18, .3, .05), (.34, .22, .04), (.42, .1, .05))], 12)
+    tube((0, .36, zb + .12), (0, .72, zb + .3), .14, .075, 8)
+    for sx in (-1, 1): line([(sx*.07, .5, zb + .34), (sx*.2, .46, zb + .3)], [.9, .9])
+    if not lying:
+        for lx, ly in ((-.14, .25), (.14, .25), (-.14, -.3), (.14, -.3)): tube((lx, ly, zb - .18), (lx, ly + .02, 0), .045, .035, 6, steps=2)
+figure(1.75, .45, -75); shepherd('kneel')
+figure(2.95, -.25, -70); shepherd('stand')
+sheep(3.6, -.85, -125); sheep(-1.95, 1.05, 75, lying=True)
 
 # ---- the ground: the square as a hidden face (so the streets below it never show through), and scan lines across the
 # view, fading out round the stable
@@ -193,12 +116,32 @@ for y in np.arange(-2.6, 4.7, .4):
     k = [.3*max(0, 1 - ((x - .5)/6)**2 - ((y - 1)/4)**2)**2 for x in xs]
     line([(x, y, .005) for x in xs], k)
 
-# ---- write
-mm = lambda p: [int(round(c*1000)) for c in p]
-n8 = lambda n: [int(round(c*127)) for c in n]
-Vb = np.array([mm(p) for p in V], '<i2'); Tb = np.array(T, '<u2')
-Eb = np.array([e[:2] for e in E], '<u2'); Nb = np.array([n8(n1) + n8(n2) for _, _, n1, n2, *_ in E], 'i1')
-Kb = np.array([[int(round(k0*255)), int(round(k1*255)), 255 if c else 0] for *_, k0, k1, c in E], 'u1')
-assert len(V) < 65536 and np.abs(Vb).max() < 32767
-open(OUT, 'wb').write(struct.pack('<3I', len(V), len(T), len(E)) + Vb.tobytes() + Tb.tobytes() + Eb.tobytes() + Nb.tobytes() + Kb.tobytes())
-print('nativity', len(V), 'vertices', len(T), 'triangles', len(E), 'edges', sum(e[6] for e in E), 'always drawn', os.path.getsize(OUT)//1024, 'KB')
+write(OUT)
+
+# ---- a shepherd coming down from the hills: walking with his crook, a lantern in his left hand, three sheep ahead of him
+figure(0, 0, 0); shepherd('walk')
+tube((-.2, 0, 1.36), (-.3, .2, 1.02), .05, .045); box(-.37, -.27, .23, .33, .82, .98, 1.0)    # his arm, the lantern
+line([(-.32, .28, .98), (-.32, .28, 1.04)], [1, 1])
+sheep(-.75, 1.5, 12); sheep(.65, 2.2, -8); sheep(-.05, 3.15, 4)
+write(OUT.replace('nativity.bin', 'flock.bin'))
+
+# ---- the three kings on their camels, one behind the other, with their gifts
+def camel(x, y, gift):
+    figure(x, y, 0)
+    for lx, ly in ((-.2, .55), (.2, .55), (-.2, -.62), (.2, -.62)):
+        tube((lx, ly, 1.38), (lx*.9, ly + .04, .62), .085, .065, 6, steps=2); tube((lx*.9, ly + .04, .62), (lx*.9, ly + .06, 0), .06, .05, 6, steps=2)
+    loft([((0, yy, z), (r, 0, 0), (0, 0, r*1.05)) for yy, r, z in ((-.98, .14, 1.48), (-.82, .3, 1.52), (-.5, .38, 1.55), (0, .41, 1.56), (.45, .38, 1.56), (.76, .3, 1.58), (.92, .17, 1.62))], 12)
+    loft([vr(-.08, 1.86, .32, .48), vr(-.08, 2.04, .24, .34), vr(-.06, 2.18, .12, .16)], 12)      # the hump
+    tube((0, .82, 1.62), (0, 1.2, 1.74), .17, .12, 8); tube((0, 1.2, 1.74), (0, 1.36, 2.12), .12, .1, 8)   # the neck
+    tube((0, 1.3, 2.14), (0, 1.76, 2.06), .13, .07, 8)                                                     # the head
+    line([(0, -.98, 1.48), (0, -1.06, 1.1), (0, -1.04, .98)], [.8, .8, .8])
+    box(-.36, .36, .12, .62, 1.9, 1.98, .8)                                                                # the saddle's cloth
+    loft([vr(.38, 1.98, .3, .26), vr(.38, 2.3, .24, .19), vr(.38, 2.58, .22, .16), vr(.38, 2.72, .23, .16), vr(.39, 2.78, .12, .11), vr(.4, 2.81, .07, .07)], 14, bands=(2,))
+    ball((0, .42, 2.92), .11); crown(2.99, .1, .14)
+    for sx in (-1, 1): tube((sx*.2, .42, 2.0), (sx*.34, .58, 1.55), .07, .055, 6, steps=2)              # the legs, down the flanks
+    tube((-.2, .38, 2.66), (-.06, .66, 2.42), .05, .045, 6, steps=2); tube((.2, .38, 2.66), (.06, .66, 2.42), .05, .045, 6, steps=2)
+    if gift == 0: box(-.1, .1, .62, .78, 2.36, 2.5)
+    elif gift == 1: lathe((0, .7, 2.32), [(.045, 0), (.08, .06), (.07, .13), (.045, .16), (.06, .19), (.02, .24)])
+    else: lathe((0, .7, 2.3), [(.05, 0), (.065, .14), (.045, .24), (.055, .27), (.035, .3), (.01, .34)])
+camel(0, 0, 0); camel(.7, -4.4, 1); camel(-.5, -8.8, 2)
+write(OUT.replace('nativity.bin', 'kings.bin'))

@@ -34,7 +34,8 @@ const NOINDEX = '<meta name="robots" content="noindex,nofollow">';
 // publish with a script from another breaks. main.js passes its stamp on to film3d.js and the hero's data.
 const OG = require('crypto').createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'assets/og.png'))).digest('hex').slice(0, 8);
 const STAMP = require('crypto').createHash('sha1')
-  .update(['main.js', 'film3d.js', 'styles.css', 'assets/hero3d/meta.json', 'assets/hero3d/terrain.png', 'assets/hero3d/city.bin']
+  .update(['main.js', 'film3d.js', 'styles.css', 'assets/hero3d/meta.json', 'assets/hero3d/terrain.png', 'assets/hero3d/city.bin',
+    ...fs.readdirSync(path.join(ROOT, 'assets/hero3d/xmas')).sort().map(f => 'assets/hero3d/xmas/' + f)]   // (the Christmas film's data too)
     .map(f => fs.readFileSync(path.join(ROOT, f))).reduce((a, b) => Buffer.concat([a, b])))
   .digest('hex').slice(0, 10);
 

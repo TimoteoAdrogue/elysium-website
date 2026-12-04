@@ -404,7 +404,7 @@ const film = (() => {
     if (!scene || !onScreen || document.hidden) return;
     const t = progress();
     if (xmas) station(t);
-    if (t === lastT && !(xmas ? t < .16 : t > .34 && t < .8)) return;
+    if (t === lastT && !(xmas ? t < .16 || (t > .73 && t < .9) : t > .34 && t < .8)) return;   // (at Christmas the shepherds walk on)
     lastT = t;
     scene.draw(t, performance.now());
   });
